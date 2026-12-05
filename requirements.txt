@@ -1,6 +1,6 @@
-streamlit
-pandas
-numpy
-plotly
-joblib
-scikit-learn==REPLACE_WITH_YOUR_COLAB_VERSION
+streamlit==1.68.0
+pandas==2.2.3
+numpy==2.3.5
+scikit-learn==1.6.1
+joblib==1.6.0
+plotly==5.24.1
