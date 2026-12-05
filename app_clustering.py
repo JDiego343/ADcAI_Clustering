@@ -1,11 +1,9 @@
 import streamlit as st
 import pandas as pd
 import joblib
+from utils import predict_customer_segment, get_cluster_mapping  # imported first so joblib can resolve utils.FeatureWeighter
 
 st.set_page_config(page_title="Andes Retail - Segment Prediction", layout="wide")
-
-
-from utils import predict_customer_segment
 
 
 @st.cache_resource
@@ -21,6 +19,7 @@ def load_data():
 try:
     pipeline = load_pipeline()
     df = load_data()
+    mapping = get_cluster_mapping(df)
 except Exception as e:
     st.error(f"Error loading prediction resources: {e}")
     st.stop()
@@ -66,11 +65,7 @@ if submit_button:
         'Puntaje_Satisfaccion': float(puntaje_satisfaccion)
     }
 
-    try:
-        result = predict_customer_segment('kmeans_pipeline.joblib', input_payload)
-    except Exception as e:
-        st.error(f"Prediction failed: {e}")
-        st.stop()
+    result = predict_customer_segment(pipeline, input_payload, mapping)
 
     if result['status'] == 'success':
         seg_name = result['segment_name']

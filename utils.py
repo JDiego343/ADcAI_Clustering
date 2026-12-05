@@ -1,8 +1,30 @@
 import pandas as pd
 import plotly.express as px
+from sklearn.base import BaseEstimator, TransformerMixin
 
-CLUSTER_ID_TO_NAME = {0: "VIP", 1: "Gold", 2: "Potential", 3: "Low Relevance"}
-NAME_TO_CLUSTER_ID = {v: k for k, v in CLUSTER_ID_TO_NAME.items()}
+
+# ---------- Custom transformer (must live here so joblib can unpickle it) ----------
+class FeatureWeighter(BaseEstimator, TransformerMixin):
+    def __init__(self, feature_cols, weight_cols, weight_factor=1.0):
+        self.feature_cols = feature_cols
+        self.weight_cols = weight_cols
+        self.weight_factor = weight_factor
+
+    def fit(self, X, y=None):
+        return self
+
+    def transform(self, X):
+        X_copy = X.copy()
+        feature_list = list(self.feature_cols)
+        for col in self.weight_cols:
+            for idx, f_name in enumerate(feature_list):
+                if f_name == col or f_name.startswith(f"{col}_"):
+                    X_copy[:, idx] *= self.weight_factor
+        return X_copy
+
+
+# ---------- Segment definitions ----------
+SEGMENTS = ["VIP", "Gold", "Potential", "Low Relevance"]  # best -> worst
 
 CLUSTER_INFO = {
     "VIP": {
@@ -24,15 +46,20 @@ CLUSTER_INFO = {
 }
 
 
-def predict_customer_segment(pipeline, payload):
-    """pipeline: loaded sklearn Pipeline (or a path to its .joblib). payload: dict of features."""
+def get_cluster_mapping(df):
+    """Cluster ID -> segment name, ranked by z(spend) + z(frequency) - z(recency) of cluster means."""
+    g = df.groupby("Cluster")[["Gasto_Total_USD", "Frecuencia_Compras", "Recencia_Dias"]].mean()
+    z = (g - g.mean()) / g.std(ddof=0)
+    score = z["Gasto_Total_USD"] + z["Frecuencia_Compras"] - z["Recencia_Dias"]
+    order = score.sort_values(ascending=False).index.tolist()
+    return {int(cid): SEGMENTS[i] for i, cid in enumerate(order)}
+
+
+def predict_customer_segment(pipeline, payload, mapping):
     try:
-        if isinstance(pipeline, str):
-            import joblib
-            pipeline = joblib.load(pipeline)
         row = pd.DataFrame([payload])
         cluster_id = int(pipeline.predict(row)[0])
-        name = CLUSTER_ID_TO_NAME[cluster_id]
+        name = mapping[cluster_id]
         return {
             "status": "success",
             "cluster_id": cluster_id,
@@ -44,9 +71,9 @@ def predict_customer_segment(pipeline, payload):
         return {"status": "error", "message": str(e)}
 
 
-def analyze_customers(df, cluster_labels, countries, categories, channels, spend_range, recency_range):
-    """Filters the base and returns (kpis dict, filtered df)."""
-    ids = [NAME_TO_CLUSTER_ID[c] for c in cluster_labels]
+def analyze_customers(df, cluster_labels, countries, categories, channels,
+                      spend_range, recency_range, mapping):
+    ids = [cid for cid, name in mapping.items() if name in cluster_labels]
     mask = (
         df["Cluster"].isin(ids)
         & df["Pais"].isin(countries)
@@ -65,14 +92,13 @@ def analyze_customers(df, cluster_labels, countries, categories, channels, spend
     return kpis, out
 
 
-def build_cluster_scatter_plot(df, plot_type="2D", x_col=None, y_col=None, z_col=None):
-    """2D/3D Plotly scatter colored by segment name."""
+def build_cluster_scatter_plot(df, mapping, plot_type="2D", x_col=None, y_col=None, z_col=None):
     data = df.copy()
-    data["Segment"] = data["Cluster"].map(CLUSTER_ID_TO_NAME)
+    data["Segment"] = data["Cluster"].map(mapping)
     hover = ["Pais", "Categoria_Favorita", "Canal_Principal",
              "Gasto_Total_USD", "Recencia_Dias", "Puntaje_Satisfaccion"]
     common = dict(color="Segment", hover_data=hover,
-                  category_orders={"Segment": list(CLUSTER_ID_TO_NAME.values())},
+                  category_orders={"Segment": SEGMENTS},
                   color_discrete_sequence=px.colors.qualitative.Safe)
     if plot_type == "3D" and z_col:
         return px.scatter_3d(data, x=x_col, y=y_col, z=z_col, **common)
