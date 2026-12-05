@@ -5,9 +5,12 @@ import joblib
 st.set_page_config(page_title="Andes Retail - Segment Prediction", layout="wide")
 
 
+from utils import predict_customer_segment
+
+
 @st.cache_resource
-def load_predictor():
-    return joblib.load('predict_customer_segment.joblib')
+def load_pipeline():
+    return joblib.load('kmeans_pipeline.joblib')
 
 
 @st.cache_data
@@ -16,7 +19,7 @@ def load_data():
 
 
 try:
-    predict_customer_segment = load_predictor()
+    pipeline = load_pipeline()
     df = load_data()
 except Exception as e:
     st.error(f"Error loading prediction resources: {e}")
