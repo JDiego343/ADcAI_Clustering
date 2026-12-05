@@ -26,11 +26,12 @@ CLUSTER_INFO = {
 }
 
 
-@st.cache_resource
-def load_functions():
-    analyze_fn = joblib.load('analyze_customers.joblib')
-    plot_fn = joblib.load('build_cluster_scatter_plot.joblib')
-    return analyze_fn, plot_fn
+from utils import (
+    analyze_customers,
+    build_cluster_scatter_plot,
+    CLUSTER_ID_TO_NAME,
+    CLUSTER_INFO,
+)
 
 
 @st.cache_data
@@ -39,7 +40,6 @@ def load_data():
 
 
 try:
-    analyze_customers, build_cluster_scatter_plot = load_functions()
     df = load_data()
 except Exception as e:
     st.error(f"Error loading dashboard resources: {e}")
